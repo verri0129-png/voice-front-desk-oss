@@ -1,0 +1,44 @@
+{
+ "_doc": "One row per local brain. The weights are private and not included; point \"model\" at your own.",
+ "_switch": {
+  "_doc": "memory switch (brain/switch.py): need_gb = memory the brain takes when loaded. Switch down at once when available < down_below_gb; back when available minus the difference stays >= up_above_gb for hold_s.",
+  "order": [
+   "e128-ha",
+   "qwenpaw"
+  ],
+  "fixed": "qwenpaw",
+  "_fixed_doc": "Use only this local brain and do not switch by free memory. It is not loaded at start: the service loads it on /load and drops it on /unload. Remove this row to get automatic switching.",
+  "start_pin": "gemini",
+  "_start_pin_doc": "what the service is pinned to at start; the App's brain menu changes it until the next restart",
+  "every_s": 30,
+  "down_below_gb": 4,
+  "up_above_gb": 8,
+  "hold_s": 300
+ },
+ "e128-ha": {
+  "model": "~/.local/state/voice-front-desk/brains/zhtw-e128-ha",
+  "recipe": "shortpq+fsq+dualr+cg+bc+S0.7@free",
+  "window": [
+   8,
+   4
+  ],
+  "gate": {
+   "version": 2,
+   "threshold": 0.9
+  },
+  "need_gb": 13
+ },
+ "qwenpaw": {
+  "model": "~/.local/state/voice-front-desk/brains/qp4b-4bit-vfreq1t2",
+  "recipe": "shortpq+fsq+dualr+cg+S0.7@free",
+  "window": [
+   16,
+   8
+  ],
+  "gate": {
+   "version": 1,
+   "threshold": 0.9
+  },
+  "need_gb": 5
+ }
+}

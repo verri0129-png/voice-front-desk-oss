@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>語音助理（試作）</title>
+<style>
+  body { font: 18px/1.6 -apple-system, "PingFang TC", sans-serif; max-width: 760px; margin: 24px auto; padding: 0 16px; background: #111; color: #eee; }
+  button { font-size: 20px; padding: 10px 28px; border-radius: 10px; border: 0; cursor: pointer; }
+  #toggle.on { background: #c33; color: #fff; } #toggle.off { background: #2a7; color: #fff; }
+  #status { margin-left: 12px; color: #aaa; }
+  #log { margin-top: 18px; }
+  .you { color: #9cf; } .ai { color: #fd8; } .sys { color: #888; font-size: 14px; }
+  .row { margin: 6px 0; }
+  select { font-size: 16px; padding: 4px 8px; border-radius: 6px; }
+</style>
+</head>
+<body>
+<button id="toggle" class="off">啟用</button><span id="status">未啟用</span>
+<label style="margin-left:16px">聲音 <select id="voice"></select></label>
+<label style="margin-left:12px">引擎 <select id="engine"></select></label>
+<div id="log"></div>
+<script>
+const BARGE_RMS = 0.02, BARGE_MS = 250, END_MS = 300;
+const ENERGY_BARGE = new URLSearchParams(location.search).has('energybarge');
+let ws, ctx, stream, node, ep = 0, playing = [], nextTime = 0;
+let capTimers = [], capRows = {};
+let speechMs = 0, quietMs = 0, lastSpeechEnd = 0, waitingFirstAudio = false, youRow = null, aiRow = null;
+const $ = (id) => document.getElementById(id);
+const status = (t) => $('status').textContent = t;
+
+function row(cls, text) {
+  const d = document.createElement('div'); d.className = 'row ' + cls; d.textContent = text;
+  $('log').prepend(d); return d;
+}
+
+const WORKLET = `
+class Mic extends AudioWorkletProcessor {
+  constructor() { super(); this.buf = new Int16Array(1600); this.n = 0; this.sq = 0; }
+  process(inputs) {
+    const ch = inputs[0][0]; if (!ch) return true;
+    for (let i = 0; i < ch.length; i++) {
+      const s = Math.max(-1, Math.min(1, ch[i])); this.sq += s * s;
+      this.buf[this.n++] = s * 32767;
+      if (this.n === 1600) { this.port.postMessage({pcm: this.buf.buffer, rms: Math.sqrt(this.sq / 1600)}, [this.buf.buffer]);
+        this.buf = new Int16Array(1600); this.n = 0; this.sq = 0; }
+    }
+    return true;
+  }
+}
+registerProcessor('mic', Mic);`;
+
+function stopPlayback() {
+  playing.forEach((s) => { try { s.stop(); } catch (e) {} });
+  playing = []; nextTime = 0;
+  capTimers.forEach(clearTimeout); capTimers = [];   // captions of sentences that never started playing
+}
+
+function onMic({pcm, rms}) {
+  if (ws && ws.readyState === 1) ws.send(pcm);
+  const speaking = rms > BARGE_RMS;
+  if (speaking) { speechMs += 100; quietMs = 0; } else { quietMs += 100; if (quietMs >= END_MS && speechMs) { lastSpeechEnd = performance.now() - quietMs; waitingFirstAudio = true; speechMs = 0; } }
+  // 音量只當候選：她在播時有人出聲，每段出聲送一次 barge_candidate，服務端比對聲紋（背景電視、小孩不會過），
+  // 是本人才送 stop，收到照常停播；說關鍵字也會停。網址加 ?energybarge=1 回到「音量一到就停」。
+  if (speaking && speechMs >= BARGE_MS && speechMs - 100 < BARGE_MS && playing.length) {   // someone talks over the assistant (once per stretch)
+    if (ENERGY_BARGE) { stopPlayback(); ws.send(JSON.stringify({type: 'barge'})); row('sys', '（你插話，已停）'); }
+    else ws.send(JSON.stringify({type: 'barge_candidate'}));
+  }
+}
+
+function playAudio(msg) {
+  if (msg.ep < ep) return;
+  const bin = atob(msg.wav), n = bin.length / 2, f = new Float32Array(n);
+  for (let i = 0; i < n; i++) { const v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8); f[i] = (v > 32767 ? v - 65536 : v) / 32768; }
+  const b = ctx.createBuffer(1, n, msg.sr); b.copyToChannel(f, 0);
+  const s = ctx.createBufferSource(); s.buffer = b; s.connect(ctx.destination);
+  const t = Math.max(ctx.currentTime + 0.02, nextTime); s.start(t); nextTime = t + b.duration;
+  const delay = Math.max(0, (t - ctx.currentTime) * 1000);   // caption appears when THIS sentence starts playing
+  const chars = Array.from(msg.text);   // typewriter: the sentence's characters appear spread over its playback time
+  chars.forEach((ch, i) => capTimers.push(setTimeout(() => {
+    const r = capRows[msg.turn] || (capRows[msg.turn] = row('ai', '助理：')); r.textContent += ch;
+  }, delay + (b.duration * 1000 * 0.9 * i) / chars.length)));
+  playing.push(s); s.onended = () => { playing = playing.filter((x) => x !== s); };
+  if (waitingFirstAudio && lastSpeechEnd) {
+    const ms = Math.round(performance.now() + (t - ctx.currentTime) * 1000 - lastSpeechEnd);
+    row('sys', `講完到開口 ${(ms / 1000).toFixed(2)} 秒（念：${msg.synth_s} 秒）`);
+    ws.send(JSON.stringify({type: 'metric', speech_end_to_audio_ms: ms, synth_s: msg.synth_s}));
+    waitingFirstAudio = false;
+  }
+}
+
+async function start() {
+  stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1}});
+  ctx = new AudioContext({sampleRate: 16000});
+  await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], {type: 'application/javascript'})));
+  node = new AudioWorkletNode(ctx, 'mic'); node.port.onmessage = (e) => onMic(e.data);
+  ctx.createMediaStreamSource(stream).connect(node);
+  ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
+  ws.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.type === 'ready') { status('在聽'); sendVoice(); }
+    else if (m.type === 'you') { youRow = youRow || row('you', '你：'); youRow.textContent += m.text; }
+    else if (m.type === 'turn_end') { youRow = null; }
+    else if (m.type === 'audio') playAudio(m);
+    else if (m.type === 'stop') { ep = m.ep; stopPlayback(); }
+    else if (m.type === 'error') row('sys', '錯誤：' + m.text);
+  };
+  ws.onclose = () => { status('已斷線'); stop(); };
+  $('toggle').textContent = '停止'; $('toggle').className = 'on'; status('連線中…');
+}
+
+function stop() {
+  stopPlayback();
+  if (ws && ws.readyState <= 1) ws.close();
+  if (stream) stream.getTracks().forEach((t) => t.stop());
+  if (ctx) ctx.close();
+  ws = ctx = stream = null;
+  $('toggle').textContent = '啟用'; $('toggle').className = 'off'; if ($('status').textContent !== '已斷線') status('未啟用');
+}
+
+function sendVoice() {
+  if (ws && ws.readyState === 1) {
+    ws.send(JSON.stringify({type: 'voice', name: $('voice').value}));
+    ws.send(JSON.stringify({type: 'engine', name: $('engine').value}));
+  }
+}
+fetch('/voices').then((r) => r.json()).then((d) => {
+  const saved = localStorage.getItem('voice');
+  d.voices.forEach((v) => { const o = document.createElement('option'); o.value = v.name; o.textContent = v.label; $('voice').appendChild(o); });
+  $('voice').value = d.voices.some((v) => v.name === saved) ? saved : d.default;
+  const savedEngine = localStorage.getItem('engine');
+  d.engines.forEach((v) => { const o = document.createElement('option'); o.value = v.name; o.textContent = v.label; $('engine').appendChild(o); });
+  $('engine').value = d.engines.some((v) => v.name === savedEngine) ? savedEngine : d.default_engine;
+});
+$('voice').onchange = () => { localStorage.setItem('voice', $('voice').value); sendVoice(); };
+$('engine').onchange = () => { localStorage.setItem('engine', $('engine').value); sendVoice(); };
+
+$('toggle').onclick = () => (ws ? stop() : start().catch((e) => { row('sys', '無法開麥克風：' + e); stop(); }));
+</script>
+</body>
+</html>

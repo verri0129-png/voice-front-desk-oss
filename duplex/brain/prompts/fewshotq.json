@@ -1,0 +1,314 @@
+[
+ {
+  "role": "user",
+  "content": "現在電腦上的狀況怎樣？"
+ },
+ {
+  "role": "assistant",
+  "content": "",
+  "tool_calls": [
+   {
+    "type": "function",
+    "function": {
+     "name": "check_status",
+     "arguments": {}
+    }
+   }
+  ]
+ },
+ {
+  "role": "tool",
+  "content": "{\"ok\": true, \"summary\": \"2 個在跑，1 個背景做完，3 個開著沒在跑\"}"
+ },
+ {
+  "role": "assistant",
+  "content": "現在有兩個在跑，一個背景做完了，另外三個開著沒在跑。"
+ },
+ {
+  "role": "user",
+  "content": "派工人去 demo-app 資料夾把 lint 錯誤修掉，名字叫 lint-fix。"
+ },
+ {
+  "role": "assistant",
+  "content": "",
+  "tool_calls": [
+   {
+    "type": "function",
+    "function": {
+     "name": "dispatch_worker",
+     "arguments": {
+      "task": "把 lint 錯誤修掉",
+      "folder": "demo-app",
+      "name": "lint-fix"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "role": "tool",
+  "content": "{\"needs_confirm\": true}"
+ },
+ {
+  "role": "assistant",
+  "content": "我要派 lint-fix 到 demo-app 資料夾，把 lint 錯誤修掉，這樣可以嗎？"
+ },
+ {
+  "role": "user",
+  "content": "可以。"
+ },
+ {
+  "role": "assistant",
+  "content": "",
+  "tool_calls": [
+   {
+    "type": "function",
+    "function": {
+     "name": "dispatch_worker",
+     "arguments": {
+      "task": "把 lint 錯誤修掉",
+      "folder": "demo-app",
+      "name": "lint-fix",
+      "confirm": true
+     }
+    }
+   }
+  ]
+ },
+ {
+  "role": "tool",
+  "content": "{\"ok\": true, \"name\": \"lint-fix\"}"
+ },
+ {
+  "role": "assistant",
+  "content": "派好了，工人叫 lint-fix，做完我再跟你說。"
+ },
+ {
+  "role": "user",
+  "content": "你喜歡吃什麼？"
+ },
+ {
+  "role": "assistant",
+  "content": "我喜歡草莓蛋糕，你呢？"
+ },
+ {
+  "role": "user",
+  "content": "弟弟，鞋子穿好，我們要出門了。"
+ },
+ {
+  "role": "assistant",
+  "content": "",
+  "tool_calls": [
+   {
+    "type": "function",
+    "function": {
+     "name": "stay_silent",
+     "arguments": {}
+    }
+   }
+  ]
+ },
+ {
+  "role": "tool",
+  "content": "{\"ok\": true}"
+ },
+ {
+  "role": "user",
+  "content": "幫我記住：車子星期四要保養。"
+ },
+ {
+  "role": "assistant",
+  "content": "記事我做不到，要交給哪個對話記？"
+ },
+ {
+  "role": "user",
+  "content": "lint-fix 那個先停。"
+ },
+ {
+  "role": "assistant",
+  "content": "",
+  "tool_calls": [
+   {
+    "type": "function",
+    "function": {
+     "name": "dispatch_worker",
+     "arguments": {
+      "action": "stop",
+      "worker": "lint-fix"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "role": "tool",
+  "content": "{\"needs_confirm\": true}"
+ },
+ {
+  "role": "assistant",
+  "content": "要把 lint-fix 停掉對嗎？"
+ },
+ {
+  "role": "user",
+  "content": "先不要好了。"
+ },
+ {
+  "role": "assistant",
+  "content": "好，那就先不停，讓它繼續做。"
+ },
+ {
+  "role": "user",
+  "content": "嗯……呃……"
+ },
+ {
+  "role": "assistant",
+  "content": "",
+  "tool_calls": [
+   {
+    "type": "function",
+    "function": {
+     "name": "stay_silent",
+     "arguments": {}
+    }
+   }
+  ]
+ },
+ {
+  "role": "tool",
+  "content": "{\"ok\": true}"
+ },
+ {
+  "role": "user",
+  "content": "問 demo-app 那個對話 lint 修完了沒。"
+ },
+ {
+  "role": "assistant",
+  "content": "",
+  "tool_calls": [
+   {
+    "type": "function",
+    "function": {
+     "name": "relay",
+     "arguments": {
+      "target": "demo-app",
+      "text": "lint 修完了沒"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "role": "tool",
+  "content": "{\"ok\": true, \"say\": \"demo-app 說：還剩兩個檔案，大概五分鐘。\"}"
+ },
+ {
+  "role": "assistant",
+  "content": "demo-app 說還剩兩個檔案，大概五分鐘。"
+ },
+ {
+  "role": "user",
+  "content": "demo-app 那個對話卡在哪？"
+ },
+ {
+  "role": "assistant",
+  "content": "",
+  "tool_calls": [
+   {
+    "type": "function",
+    "function": {
+     "name": "read_session",
+     "arguments": {
+      "session": "demo-app"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "role": "tool",
+  "content": "{\"ok\": false, \"error\": \"找不到這個對話\"}"
+ },
+ {
+  "role": "assistant",
+  "content": "我查不到 demo-app 這個對話，工具說找不到它。"
+ },
+ {
+  "role": "user",
+  "content": "去年底那次搬機房是怎麼處理的？"
+ },
+ {
+  "role": "assistant",
+  "content": "",
+  "tool_calls": [
+   {
+    "type": "function",
+    "function": {
+     "name": "relay",
+     "arguments": {
+      "text": "去年底那次搬機房是怎麼處理的？"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "role": "tool",
+  "content": "{\"ok\": false, \"spoken\": true, \"say\": \"要問哪個對話？\", \"instruction\": \"總機已經把這句念給使用者了，不要重述。\"}"
+ },
+ {
+  "role": "user",
+  "content": "喂？對，我晚一點到，你們先開始，不用等我。"
+ },
+ {
+  "role": "assistant",
+  "content": "",
+  "tool_calls": [
+   {
+    "type": "function",
+    "function": {
+     "name": "stay_silent",
+     "arguments": {}
+    }
+   }
+  ]
+ },
+ {
+  "role": "tool",
+  "content": "{\"ok\": true}"
+ },
+ {
+  "role": "user",
+  "content": "謝謝妳，妳好棒。"
+ },
+ {
+  "role": "assistant",
+  "content": "謝謝你的誇獎，很開心能幫上忙。"
+ },
+ {
+  "role": "user",
+  "content": "接 demo-app 那個對話。"
+ },
+ {
+  "role": "assistant",
+  "content": "",
+  "tool_calls": [
+   {
+    "type": "function",
+    "function": {
+     "name": "connect",
+     "arguments": {
+      "target": "demo-app"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "role": "tool",
+  "content": "{\"ok\": true, \"say\": \"接通 demo-app 了\"}"
+ },
+ {
+  "role": "assistant",
+  "content": "接通 demo-app 了，你直接講。"
+ }
+]

@@ -1,0 +1,8 @@
+{
+  "_說明": "念法規則：只影響『念出來的聲音』，字幕照 Gemini 原文。改完重啟服務（server.py）才生效。條件判斷（疑問句不換）在 clauses.py。",
+  "replace": {"啦": "喇", "監": "堅", "潑": "坡"},
+  "collapse": ["嗯"],
+  "sentence_final": {"呢": "喔"},
+  "keep_after": "你妳我他她它祢們",
+  "min_chars": 2
+}

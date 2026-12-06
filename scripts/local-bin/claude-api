@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# claude-api: Claude Code billed to an Anthropic API key instead of a subscription login.
+# The key comes from ANTHROPIC_API_KEY, or from the same line in ~/.config/counter/anthropic.env. Never printed.
+set -euo pipefail
+export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:$PATH"
+ENVF="$HOME/.config/counter/anthropic.env"
+KEY=${ANTHROPIC_API_KEY:-$(grep -E '^ANTHROPIC_API_KEY=' "$ENVF" 2>/dev/null | head -1 | cut -d= -f2- | sed -e "s/^[\"']//" -e "s/[\"']\$//" || true)}
+[ -n "$KEY" ] || { echo "claude-api: set ANTHROPIC_API_KEY or put it in $ENVF" >&2; exit 1; }
+export ANTHROPIC_API_KEY="$KEY"
+exec claude "$@"

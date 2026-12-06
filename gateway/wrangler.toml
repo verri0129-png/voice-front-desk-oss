@@ -1,0 +1,13 @@
+# 櫃檯小妹語音入口（獨立 Worker，不動 host-gateway）。見 README.md 的部署步驟。
+name = "counter-voice-gateway"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+# Points at the voice service on 127.0.0.1:7870 through your own Cloudflare Tunnel + VPC service.
+# Replace service_id below with yours before deploying.
+[[vpc_services]]
+binding = "VOICE"
+service_id = "YOUR-VPC-SERVICE-ID"
+
+# 密鑰 COUNTER_KEY 不寫在這裡：`npx wrangler secret put COUNTER_KEY`

@@ -1,0 +1,9 @@
+aiohttp
+google-genai
+anthropic  # 雲端 Claude 大腦
+opencc-python-reimplemented
+numpy
+sherpa-onnx==2.0.1  # 聲紋插話（CAM++，和 voice venv 同版）
+soundfile
+pytest
+pytest-asyncio

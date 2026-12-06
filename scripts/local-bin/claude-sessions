@@ -1,0 +1,129 @@
+#!/usr/bin/env python3
+"""claude-sessions — 列出本機訂閱版 Claude 對話（開著的＋24 小時內結束的背景對話），給櫃檯小妹讀。
+  claude-sessions --json
+輸出 {"generatedMs", "counts": {"waiting", "busy"}, "sessions": [{id, name, state, project, updatedMs, url, kind}],
+     "agents": [claude agents 的原始清單，小妹分類要用（pid、cwd、status、waitingFor…）]}
+state：waiting（等你回覆）、busy（忙）、done（閒置或已結束）。排序：waiting → busy → 其餘依最後更新新到舊。
+來源：`claude agents --json`（活著的對話與狀態）、~/.claude/sessions/*.json（RC 連結、最後更新）、
+~/.claude/jobs/*/state.json（背景對話結束後的紀錄）。只開 *.json；同資料夾的 *.key 是登入金鑰，絕不讀。
+失敗：claude agents 跑不起來 → 輸出 {"error": …}、exit 1。
+測試時用 環境變數 CLAUDE_SESSIONS_AGENTS_CMD／CLAUDE_SESSIONS_DIR／CLAUDE_JOBS_DIR／CLAUDE_SESSIONS_NOW_MS 換成假資料。
+"""
+import datetime
+import glob
+import json
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import time
+
+HOME = os.path.expanduser("~")
+AGENTS_CMD = os.environ.get("CLAUDE_SESSIONS_AGENTS_CMD", "claude agents --json")
+SESSIONS = os.environ.get("CLAUDE_SESSIONS_DIR", os.path.join(HOME, ".claude/sessions"))
+JOBS = os.environ.get("CLAUDE_JOBS_DIR", os.path.join(HOME, ".claude/jobs"))
+NOW = int(os.environ.get("CLAUDE_SESSIONS_NOW_MS") or time.time() * 1000)
+KEEP_MS = 24 * 3600 * 1000
+STATE = {"busy": "busy", "blocked": "waiting"}  # 其他（idle、done、stopped）都算 done
+RANK = {"waiting": 0, "busy": 1, "done": 2}
+
+
+def load(path):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def ms(v):
+    if isinstance(v, (int, float)):
+        return int(v)
+    if isinstance(v, str) and v:
+        try:
+            t = datetime.datetime.strptime(v[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=datetime.timezone.utc)
+            return int(t.timestamp() * 1000)
+        except ValueError:
+            pass
+    return 0
+
+
+def live_state(agent_state, rec_status):
+    # blocked 只有 claude agents 會說；忙不忙看 sessions 檔的 status（背景 job 等下一句話時 state 仍是 working）
+    if "waiting" in (STATE.get(agent_state), STATE.get(rec_status)):
+        return "waiting"
+    if rec_status:
+        return STATE.get(rec_status, "done")
+    return "busy" if agent_state in ("busy", "working") else "done"
+
+
+def url(bridge):
+    # sessions/*.json 存 session_<id>、jobs 存 cse_<id>；RC 連結用 session_<id>
+    m = re.match(r"(?:session|cse)_(\w+)$", bridge or "")
+    return "https://claude.ai/code/session_" + m.group(1) if m else ""
+
+
+def project(cwd):
+    cwd = re.sub(r"/\.claude/worktrees/.*$", "", cwd or "")
+    return os.path.basename(cwd.rstrip("/"))
+
+
+def main():
+    if sys.argv[1:] != ["--json"]:
+        print(__doc__.strip().splitlines()[1].strip(), file=sys.stderr)
+        return 2
+    try:
+        cmd = shlex.split(AGENTS_CMD)
+        # launchd 叫的時候 PATH 很短，claude 在 Homebrew 或 ~/.local/bin
+        extra = os.pathsep.join([os.environ.get("PATH", ""), "/opt/homebrew/bin", "/usr/local/bin", HOME + "/.local/bin"])
+        cmd[0] = shutil.which(cmd[0], path=extra) or cmd[0]
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=20)
+        agents = json.loads(p.stdout) if p.returncode == 0 else None
+        if not isinstance(agents, list):
+            raise ValueError("claude agents exit %d: %s" % (p.returncode, (p.stderr or p.stdout).strip()[:200]))
+    except (OSError, ValueError, subprocess.TimeoutExpired) as e:
+        print(json.dumps({"error": str(e), "generatedMs": NOW}, ensure_ascii=False))
+        return 1
+
+    recs = {}
+    for f in glob.glob(os.path.join(SESSIONS, "*.json")):
+        r = load(f)
+        if isinstance(r, dict) and r.get("sessionId"):
+            recs[r["sessionId"]] = r
+    jobs = {}
+    for f in glob.glob(os.path.join(JOBS, "*", "state.json")):
+        j = load(f)
+        if isinstance(j, dict) and j.get("sessionId"):
+            jobs[j["sessionId"]] = j
+
+    # 同一段對話可能出現兩次（背景 job＋接上的互動 session）：合成一列，背景那筆優先（它有 state）
+    merged = {}
+    for a in agents:
+        sid = a.get("sessionId") or a.get("id")
+        if sid not in merged or (a.get("kind") == "background" and merged[sid].get("kind") != "background"):
+            merged[sid] = a
+    out = []
+    for sid, a in merged.items():
+        r, j = recs.get(sid, {}), jobs.get(sid, {})
+        out.append({"id": sid, "name": a.get("name") or j.get("name") or sid,
+                    "state": live_state(a.get("state"), r.get("status")), "project": project(a.get("cwd")),
+                    "updatedMs": ms(r.get("updatedAt")) or ms(j.get("updatedAt")) or ms(a.get("startedAt")),
+                    "url": url(r.get("bridgeSessionId") or j.get("bridgeSessionId")), "kind": a.get("kind") or ""})
+    live = {s["id"] for s in out}
+    for sid, j in jobs.items():
+        u = ms(j.get("updatedAt"))
+        if sid in live or NOW - u > KEEP_MS:
+            continue
+        out.append({"id": sid, "name": j.get("name") or sid, "state": STATE.get(j.get("state"), "done"),
+                    "project": project(j.get("cwd")), "updatedMs": u, "url": url(j.get("bridgeSessionId")),
+                    "kind": "background"})
+    out.sort(key=lambda s: (RANK[s["state"]], -s["updatedMs"]))
+    counts = {k: sum(s["state"] == k for s in out) for k in ("waiting", "busy")}
+    print(json.dumps({"generatedMs": NOW, "counts": counts, "sessions": out, "agents": agents}, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

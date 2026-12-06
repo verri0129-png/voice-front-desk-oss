@@ -1,0 +1,149 @@
+[
+ {
+  "type": "function",
+  "function": {
+   "name": "check_status",
+   "description": "唯讀查使用者電腦上現在所有 Claude 對話和工人：在跑、卡住等回答、做完、開著沒在跑。使用者問某一個（「1017 做到哪了」）就把它的名字填 target，只回那一個。",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "string",
+      "description": "使用者問的那個對話或工人的名字、資料夾名稱或編號；問全部就不填"
+     }
+    }
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "read_session",
+   "description": "唯讀讀一個開著的 Claude 對話最後幾則完整的對話內容（使用者問某個對話在講什麼、問他什麼、做到哪、最後講什麼時用；用工作欄或側邊欄上的名字、資料夾名稱都可以）。",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "session": {
+      "type": "string",
+      "description": "對話的名字（工作欄上看到的）、資料夾名稱或編號"
+     }
+    },
+    "required": [
+     "session"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "connect",
+   "description": "接通一個對話，之後使用者講的每一句原話都直接送進去，不用再逐句轉述。使用者說「接 X」「進去 X 問」「回到 X」「把我的話送去 X」時用；target 填他說的對話名字、資料夾名稱或編號原字串，不要自己改成別的名字或猜。名字有兩個以上接近時總機會回問「1 是 A、2 是 B」；只能念的對話會回「這個只能念，不能送」。結果是一句可念的話，照它告訴使用者。",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "string",
+      "description": "使用者說的對話名字、資料夾名稱或編號，照原字串填（例：demo-workflow、3、第三個）"
+     }
+    },
+    "required": [
+     "target"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "hangup",
+   "description": "掛斷目前的接通，回到待命，之後的話不再送進去。使用者說「掛斷」「出來」「切掉」「換別的」「這個可以結束了」時用。結果是一句可念的話（例如「掛斷 X 了」），照它告訴使用者。",
+   "parameters": {
+    "type": "object",
+    "properties": {}
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "dispatch_worker",
+   "description": "開一個新的工人做一件新的事（action=open，預設），或停掉你開的工人（action=stop）。開：每個工人開一個新的 Orca 終端機，預設是訂閱 Claude；使用者說用 API、1017、Qwen 才換。停：只能停你開的工人，使用者自己開的對話不能停。開和停都要先複述、他說好才做。",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "action": {
+      "type": "string",
+      "description": "open（開新工人，預設）或 stop（停掉你開的工人）"
+     },
+     "task": {
+      "type": "string",
+      "description": "開：要工人做的事，用使用者的原話完整寫清楚（含專案名稱；使用者要工人說的字句保留原文，不要翻譯）；停：不填"
+     },
+     "name": {
+      "type": "string",
+      "description": "開：工人名字（使用者有指定就照填；只能用英文小寫、數字與連字號，最多 32 個字）；停：要停的工人名字或編號，講「那件」就不填"
+     },
+     "worker": {
+      "type": "string",
+      "description": "開：派哪一種工人：claude（訂閱 Claude，預設）、claude-api（使用者說 API 才填）、1017（DeepSeek）、qwen（Qwen）；使用者沒指定就不填"
+     },
+     "folder": {
+      "type": "string",
+      "description": "開：在哪個資料夾開工：絕對路徑，或使用者說的專案名字；使用者沒指定就不填"
+     },
+     "model": {
+      "type": "string",
+      "description": "開：fable / opus / sonnet / haiku（只有 Claude 工人能選）；使用者沒指定就不填"
+     },
+     "effort": {
+      "type": "string",
+      "description": "開：low / medium / high（只有 Claude 工人能選）；使用者沒指定就不填"
+     },
+     "resume": {
+      "type": "string",
+      "description": "開：使用者要某個已經做完的 Claude 工人「接著做」時，填那個工人的名字；task 寫接下來要它做的事。其他情況不填"
+     },
+     "confirm": {
+      "type": "boolean",
+      "description": "使用者聽完你的複述、在下一句明確說好之後才填 true；第一次呼叫不填"
+     }
+    }
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "relay",
+   "description": "傳話：使用者問任何問題、要某個對話做事或看一下東西（「問 X ……」「叫 X 看一下……」），都用這個。總機把他的原話一字不差送進那個對話、等它回覆、自己念給使用者聽，你不用再講內容。他沒說要問哪個對話時 target 留空，總機會問他要問哪個對話。",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "string",
+      "description": "使用者說的對話名字、資料夾名稱或編號，照原字串填；他沒講就留空"
+     },
+     "text": {
+      "type": "string",
+      "description": "使用者要問的話，照他的原話，不要改寫或補字"
+     }
+    },
+    "required": [
+     "text"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "stay_silent",
+   "description": "這句話不是對你說的時候用：他在跟旁邊的人或小孩講話、在講電話、只有嗯呃啊這類語助詞、話講到一半還在想，或辨識結果只是不成句的碎片、雜音。呼叫它＝你這一輪完全不出聲、不做任何事。不用填參數。",
+   "parameters": {
+    "type": "object",
+    "properties": {}
+   }
+  }
+ }
+]

@@ -1,0 +1,144 @@
+#!/usr/bin/env bash
+# claude-api-job: one Claude Code run (claude-api -p) that prints progress, the result, the cost and the session id.
+#   claude-api-job [--resume <session-id>] [--permission-mode <mode>] [--model <m>] [--effort <level>]
+#                  [--max-budget-usd <usd>] [--] <task>
+#   claude-api-job --chat [same options]   one -p run per line, resuming the same conversation
+# Costs are appended to $CLAUDE_API_LEDGER (default ~/.local/state/voice-front-desk/claude-api.jsonl).
+# git push and gh are blocked inside the worker. Default permission mode is bypassPermissions: read this first.
+set -uo pipefail
+if [ "${1:-}" = --chat ]; then
+  shift; SID=""; SF=$(mktemp)
+  echo "API 版 Claude：每句跑一次 claude-api -p，扣 API 額度、記進帳本。打 exit 結束。"
+  while IFS= read -r -e -p $'\n\001\033[1;36m\002你＞\001\033[0m\002 ' L; do
+    case "$L" in "") continue;; exit|/exit) break;; esac
+    CLAUDE_JOB_CHAT=1 CLAUDE_API_SID_OUT=$SF "$0" ${SID:+--resume "$SID"} "$@" -- "$L" </dev/null  # 不給 -p 讀走下一句
+    SID=$(cat "$SF" 2>/dev/null)
+  done
+  rm -f "$SF"; exit 0
+fi
+R=(); PM=bypassPermissions
+while [ $# -gt 1 ]; do case "$1" in
+  --resume) R+=(--resume "$2"); shift 2;;
+  --permission-mode) PM=$2; shift 2;;
+  --model|--effort|--max-budget-usd) R+=("$1" "$2"); shift 2;;  # 原樣轉給 claude-api（小妹派工：模型、effort、花費上限）
+  --) shift; break;;  # 之後就是任務，開頭是 - 也不當成參數
+  *) break;;
+esac; done
+[ $# -eq 1 ] || { sed -n '2,7p' "$0"; exit 2; }
+GHD=$(mktemp -d)
+export GIT_CONFIG_COUNT=3 GIT_CONFIG_KEY_0=url.claude-api-job-push-blocked://.pushInsteadOf GIT_CONFIG_VALUE_0= \
+  GIT_CONFIG_KEY_1=credential.helper GIT_CONFIG_VALUE_1= GIT_CONFIG_KEY_2=core.sshCommand GIT_CONFIG_VALUE_2=false \
+  GIT_TERMINAL_PROMPT=0 GH_CONFIG_DIR="$GHD"
+unset GH_TOKEN GITHUB_TOKEN
+FMT=$(cat <<'PY'
+import json, os, sys, datetime as dt
+# 顏色：只在終端機上印（管線或 NO_COLOR 時關掉，給別的程式讀的輸出維持純文字）；CLAUDE_JOB_COLOR=1/0 可強制
+C = (os.environ.get("CLAUDE_JOB_COLOR") == "1") or (os.environ.get("CLAUDE_JOB_COLOR") != "0" and sys.stdout.isatty() and "NO_COLOR" not in os.environ)
+def c(code, t): return f"\033[{code}m{t}\033[0m" if C else t
+dim = lambda t: c("2", t); bold = lambda t: c("1", t); red = lambda t: c("31", t)
+green = lambda t: c("32", t); yellow = lambda t: c("33", t); cyan = lambda t: c("36", t)
+import re
+BT = chr(96)
+def md(t):
+    # markdown 上色（只在終端機）：標題與粗體＝粗體青色，行內程式碼＝黃色，連結＝藍色底線，清單符號與表格線暗色，內文維持一般字重
+    # 註：此段在 heredoc 內，不能出現反引號字元，改用 BT
+    if not C: return t
+    out = []; fence = False
+    for ln in t.split("\n"):
+        if ln.lstrip().startswith(BT * 3): fence = not fence; out.append(dim(ln)); continue
+        if fence: out.append(c("32", ln)); continue
+        h = re.match(r"^(#{1,6})\s+(.*)$", ln)
+        if h: out.append(c("1;36", h.group(1) + " " + h.group(2))); continue
+        ln = re.sub(r"\*\*(.+?)\*\*", lambda m: "\033[1;36m" + re.sub(BT + "([^" + BT + "]+)" + BT, "\033[33m\\1\033[1;36m", m.group(1)) + "\033[0m", ln)
+        ln = re.sub(BT + "([^" + BT + "]+)" + BT, lambda m: "\033[33m" + m.group(1) + "\033[0m", ln)
+        ln = re.sub(r"\[([^\]]+)\]\((https?://[^)]+)\)", lambda m: "\033[4;34m" + m.group(1) + "\033[0m", ln)
+        ln = re.sub(r"^(\s*)([-*]|\d+\.)(\s)", lambda m: m.group(1) + dim(m.group(2)) + m.group(3), ln)
+        if ln.lstrip().startswith("|"): ln = ln.replace("|", dim("|"))
+        out.append(ln)
+    return "\n".join(out)
+LED = os.environ.get("CLAUDE_API_LEDGER") or os.path.expanduser("~/.local/state/voice-front-desk/claude-api.jsonl")
+sid = ""; code = 1; model = ""; mode = ""; ctx_used = 0; last_text = ""; effort = os.environ.get("JOB_EFFORT") or "預設"
+def first(v): return (str(v).splitlines() or [""])[0]
+def cut(t, n): return t if len(t) <= n else t[:n] + "…"
+def prev_cum(sid):
+    # --resume 的 total_cost_usd 是整段對話累計；帳本要記「這輪新增」，所以找同一段上一筆的累計
+    last = None
+    try:
+        for l in open(LED):
+            try: e = json.loads(l)
+            except ValueError: continue
+            if sid and e.get("sid") == sid: last = e.get("cum", e.get("usd"))
+    except OSError: pass
+    return last or 0.0
+def today_total():
+    day = dt.date.today().isoformat(); tot = 0.0
+    try:
+        for l in open(LED):
+            try: e = json.loads(l)
+            except ValueError: continue
+            if str(e.get("ts", "")).startswith(day): tot += e.get("usd") or 0
+    except OSError: pass
+    return tot
+for l in sys.stdin:
+    try: d = json.loads(l)
+    except ValueError: print(l, end=""); continue
+    sid = d.get("session_id") or sid
+    t = d.get("type")
+    if t == "system" and d.get("subtype") == "init":
+        model = d.get("model", ""); mode = d.get("permissionMode", "")
+        print(dim(f"{model} │ effort {effort} │ 模式 {mode} │ {d.get('cwd', '')} │ claude {d.get('claude_code_version', '')}"), "\n")
+    elif t == "assistant":
+        sub = bool(d.get("parent_tool_use_id"))
+        u = d.get("message", {}).get("usage") or {}
+        if not sub and u: ctx_used = (u.get("input_tokens") or 0) + (u.get("cache_read_input_tokens") or 0) + (u.get("cache_creation_input_tokens") or 0)
+        ind = "  " if sub else ""
+        for x in d.get("message", {}).get("content", []):
+            if x.get("type") == "text" and x["text"].strip():
+                if not sub: last_text = x["text"].strip()
+                print(ind + c("37;1", "●"), md(x["text"].strip()), "\n")
+            elif x.get("type") == "thinking" and (x.get("thinking") or "").strip(): print(ind + dim("✻ " + cut(first(x["thinking"].strip()), 150)))
+            elif x.get("type") == "tool_use":
+                arg = next(iter((x.get("input") or {}).values()), "")
+                print(ind + green("●"), bold(x["name"]) + dim("(" + cut(first(arg), 150) + ")"))
+    elif t == "user":
+        for x in (d.get("message", {}).get("content") or []) if isinstance(d.get("message", {}).get("content"), list) else []:
+            if x.get("type") == "tool_result":
+                r = x.get("content"); r = " ".join(y.get("text", "") for y in r if isinstance(y, dict)) if isinstance(r, list) else str(r or "")
+                n = len(r.strip().splitlines())
+                line = "  ⎿ " + cut(first(r.strip()), 140) + (f" (+{n - 1} 行)" if n > 1 else "")
+                print(red(line) if x.get("is_error") else dim(line))
+    elif t == "result":
+        code = 1 if d.get("is_error") else 0
+        cum = d.get("total_cost_usd", 0) or 0
+        pc = prev_cum(sid); cost = cum - pc if cum >= pc else cum
+        mu = next(iter((d.get("modelUsage") or {}).values()), {})
+        win = mu.get("contextWindow") or 200000
+        pct = ctx_used * 100 / win if win else 0
+        col = green if pct < 60 else yellow if pct < 85 else red
+        # --chat 時回答剛已串流印過，不重印一次；其他呼叫（小妹 workers.py）靠「===== 結果 =====」抓答案，照舊印
+        if not (os.environ.get("CLAUDE_JOB_CHAT") and not code and (d.get("result") or "").strip() == last_text):
+            print("\n" + (red if code else green)("===== 結果 =====" if not code else "===== 結果（出錯）====="))
+            print(md(d.get("result", "")))
+        print("\n" + dim("─" * 60))
+        print(" │ ".join([bold(model or "?"), f"effort {effort}", f"模式 {mode}", "上下文 " + col(f"{pct:.0f}%") + dim(f" ({ctx_used // 1000}k/{win // 1000}k)"),
+              f"本輪 US${cost:.4f}", f"今日累計 US${today_total() + cost:.2f}", f"耗時 {(d.get('duration_ms') or 0) / 1000:.0f}s"]))
+        print(f"[session_id] {sid}  [花費] US${cost:.4f}  [輪數] {d.get('num_turns')}  [狀態] {d.get('subtype')}")
+        # 記帳；失敗不影響工作結果
+        try:
+            os.makedirs(os.path.dirname(LED), exist_ok=True)
+            with open(LED, "a") as f:
+                f.write(json.dumps({"ts": dt.datetime.now().astimezone().isoformat(timespec="seconds"),
+                                    "usd": round(cost, 6), "cum": cum, "sid": sid, "cwd": os.getcwd(),
+                                    "turns": d.get("num_turns"), "status": d.get("subtype")}) + "\n")
+        except OSError as e:
+            print(f"[記帳失敗] {e}")
+if os.environ.get("CLAUDE_API_SID_OUT") and sid:
+    open(os.environ["CLAUDE_API_SID_OUT"], "w").write(sid)
+sys.exit(code)
+PY
+)
+export JOB_EFFORT=$(printf '%s\n' ${R[@]+"${R[@]}"} | grep -A1 -x -e --effort | tail -1)
+[ -n "${CLAUDE_JOB_CHAT:-}" ] || { echo "▶ claude-api -p（${PM}）：$1"; echo; }  # chat 模式使用者剛打過這句，不重印
+"${CLAUDE_API_BIN:-$(dirname "$0")/claude-api}" -p ${R[@]+"${R[@]}"} --permission-mode "$PM" --output-format stream-json --verbose -- "$1" 2>&1 \
+  | python3 -I -u -c "$FMT"
+CODE=$?; rm -rf "$GHD"; exit $CODE
