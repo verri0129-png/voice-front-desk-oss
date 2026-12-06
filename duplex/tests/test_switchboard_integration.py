@@ -56,7 +56,7 @@ async def test_connect_then_twenty_sentences_reach_the_fake_host_verbatim(tmp_pa
                       "messages": [["user", "接通前的話"]]}],
         "turns": [],
     }
-    srv = replay.Server(script, port, "gemini", tmp_path)
+    srv = replay.Server(script, port, "none", tmp_path)
     # 讓這個主機對話出現在 /work（in_sidebar）：真實主機養的對話有 bridgeSessionId，假的補一份。
     (srv.tmp / "workers" / "sessions").mkdir(parents=True, exist_ok=True)
     (srv.tmp / "workers" / "sessions" / "1000.json").write_text(json.dumps({"bridgeSessionId": "cse_switchboard_test"}))

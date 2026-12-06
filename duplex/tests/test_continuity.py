@@ -496,7 +496,7 @@ def test_dispatch_needs_a_confirmation_after_she_asked_and_the_user_answered(env
             return {"ok": True, "worker": "claude-api", "name": name or "", "cwd": Path(folder or "/tmp/x"),
                     "resume": "", "sid": None}
 
-        async def dispatch(self, task, *a):
+        async def dispatch(self, task, name, folder, model, effort, worker, resume):  # the real signature
             started.append(task)
             return {"ok": True, "id": "abcd1234", "name": "n", "model": "sonnet", "effort": "medium",
                     "folder": "/tmp/x", "remote_control": True}
@@ -590,7 +590,7 @@ def _dispatch_env(monkeypatch):
             return {"ok": True, "worker": "claude-api", "name": name or "", "cwd": Path(folder or "/tmp/x"),
                     "resume": "", "sid": None}
 
-        async def dispatch(self, task, name, folder, *a):
+        async def dispatch(self, task, name, folder, model, effort, worker, resume):  # the real signature
             started.append((task, folder))
             return {"ok": True, "id": "abcd1234", "name": "n", "model": "sonnet", "effort": "medium",
                     "folder": folder or "/tmp/x", "remote_control": True}
@@ -981,7 +981,7 @@ def test_a_subscription_claude_is_asked_about_before_it_opens(env, monkeypatch):
         def plan(self, name, folder, worker, resume):
             return {"ok": True, "worker": "claude", "name": name or "", "cwd": Path("/tmp/x"), "resume": "", "sid": None}
 
-        async def dispatch(self, task, *a):
+        async def dispatch(self, task, name, folder, model, effort, worker, resume):  # the real signature
             started.append(task)
             return {"ok": True, "id": "w123456", "name": "n", "folder": "/tmp/x", "worker": "claude"}
     monkeypatch.setattr(S, "workers", W())
@@ -1019,3 +1019,14 @@ def test_a_dispatch_with_no_worker_named_opens_a_subscription_claude(env, monkey
     assert r["task"] == "訂閱 Claude 並讓它說 hello"  # his words go to Claude as they are
     asyncio.run(S.run_tool(sess, _fc("dispatch_worker", task="整理 README", worker="claude-api"), act))
     assert seen[-1] == "claude-api"
+
+
+def test_saying_hangup_hangs_up_in_the_default_gemini_mode_too(monkeypatch):
+    """The label step used to answer "send" whenever the local brain was off, so 「掛斷」 (fixed to 結束通話 by the
+    Simplified→Traditional step) went into the agent conversation as a message."""
+    monkeypatch.setattr(S.textpipe, "LOCAL_OFF", True)
+    monkeypatch.delenv("DUPLEX_TEXT_BACKEND", raising=False)
+    for said in ("掛斷", "結束通話", "好，請掛斷。"):
+        r = asyncio.run(S._switchboard_label(said, "demo"))
+        assert r is not None and r.label == "hangup", said
+    assert asyncio.run(S._switchboard_label("幫我看一下掛斷電話的函式", "demo")) is None  # not a hangup: sent as is

@@ -19,6 +19,8 @@ def pcm(amp: float, sec: float = 1.0) -> bytes:
 def test_always_phantom_removed_at_any_volume():
     assert asrfix.drop_phantom("謝謝收看", peak=0.5) == ""
     assert asrfix.drop_phantom("謝謝收看。", peak=0.5) == ""
+    assert asrfix.drop_phantom("字幕由Amara.org社群提供", peak=0.2) == ""
+    assert asrfix.drop_phantom("字幕由 Amara.org 社群提供。", peak=0.2) == ""
     assert asrfix.drop_phantom("幫我找中文字幕的電影", peak=0.5) == "幫我找中文字幕的電影"  # a real request stays
 
 

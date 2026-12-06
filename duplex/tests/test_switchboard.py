@@ -907,3 +907,10 @@ def test_spoken_name_is_the_folder_not_the_sidebar_title():
           "folder": "~/projects/meeting-app/.claude/worktrees/bridge-cse_01EXAMPLE0000000000000s7"}
     assert sbmod.row_name(wt) == "meeting-app"  # remote-control 自動取的 worktree 名念專案名
     assert sbmod.row_name({"id": "z", "folder": "/x/orca/.claude/worktrees/demo-workflow"}) == "demo-workflow"
+
+
+def test_spoken_hangup_matches_only_a_whole_sentence_about_hanging_up():
+    for ok in ("掛斷", "掛斷。", "請掛斷", "好，結束通話", "小妹掛電話吧", "結束通話！"):  # 結束通話 = what s2twp makes of 挂断
+        assert sbmod.spoken_hangup(ok), ok
+    for no in ("", "幫我看一下掛斷電話的那個函式", "不要掛斷", "結束通話功能壞了", "繼續"):
+        assert not sbmod.spoken_hangup(no), no

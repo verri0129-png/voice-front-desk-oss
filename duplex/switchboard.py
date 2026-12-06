@@ -26,6 +26,20 @@ CONNECTED = "connected"
 WAITING_PICK = "waiting_pick"
 SENDABLE_HOSTS = {"session_host", "orca"}
 LABELS = {"send", "hangup", "ask", "aside"}
+
+# 接通中整句只是「掛斷」這個意思：不靠大腦判斷也要掛斷（預設的 Gemini 大腦模式沒有本機標籤）。
+# 繁簡轉換會把「挂断」寫成「結束通話」，所以兩種都收。整句比對，「我要掛斷電話線」之類的長句不算。
+_HANGUP_WORDS = {"掛斷", "掛斷電話", "掛電話", "掛掉", "掛了", "結束通話", "結束接通", "結束連線", "斷開", "斷線",
+                 "掛斷接通", "掛斷對話", "結束對話"}
+_HANGUP_LEAD = re.compile(r"^(?:小妹|請|麻煩|好|那|先|嗯|欸)+")
+_HANGUP_TAIL = re.compile(r"(?:吧|啦|喔|哦|囉|了啦|謝謝|謝謝你)+$")
+
+
+def spoken_hangup(text: str) -> bool:
+    """整句只是在說「掛斷」（含「請掛斷」「好，結束通話」）→ True。"""
+    t = re.sub(r"[\s，,。.！!？?、；;：:～~…「」『』\"'()]+", "", str(text or ""))
+    t = _HANGUP_TAIL.sub("", _HANGUP_LEAD.sub("", t))
+    return t in _HANGUP_WORDS
 _SHELL_START = re.compile(r"(?i)^(?:sudo\s+)?(?:rm|rmdir|mv|cp|ls|cd|cat|git|curl|python3?|bash|sh|chmod|kill|pkill|launchctl|brew|npm|dangerous)\b")
 _BOX_OPTION = re.compile(r"(?m)^\s*(?:☐|\d+[.)、])")
 

@@ -19,7 +19,7 @@ QUIET_PEAK = 0.03  # our VAD already needs 0.012 RMS to start, so "quiet" is jud
 
 # Phantom phrases ASR makes up from nothing. ALWAYS: removed whatever the volume. QUIET_ONLY: also real short words,
 # so removed only when the whole utterance is that word AND the audio never got loud.
-PHANTOM_ALWAYS = ("謝謝收看", "感謝收看", "謝謝觀看", "感謝觀看", "請不吝點贊訂閱", "不吝點贊", "訂閱我的頻道",
+PHANTOM_ALWAYS = ("字幕由Amara.org社群提供", "由Amara.org社群提供字幕", "謝謝收看", "感謝收看", "謝謝觀看", "感謝觀看", "請不吝點贊訂閱", "不吝點贊", "訂閱我的頻道",
                   "字幕由", "字幕志願者", "中文字幕", "Thanks for watching", "Thank you for watching",
                   "Subtitles by", "Amara.org")
 PHANTOM_QUIET_ONLY = ("謝謝", "謝謝大家", "謝謝你", "好", "嗯", "喔", "啊", "再見", "拜拜", "你好", "Thank you", "Bye",

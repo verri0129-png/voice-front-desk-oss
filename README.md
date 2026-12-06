@@ -116,11 +116,17 @@ Not included: fine-tuned local-brain weights (named in `duplex/brain/brains.json
 ## Tests
 
 - `swift run CoreChecks` — 532 checks passed. `node gateway/test.mjs` — 47 checks passed.
-- `pytest duplex/tests session-host/tests --ignore=duplex/tests/test_protocol.py` in an empty `HOME` — 612 passed,
-  1 failed, 4 skipped. The failure is
-  `test_connect_then_twenty_sentences_reach_the_fake_host_verbatim`: the service is not ready within 30 s because the
-  test environment has no Google Cloud credentials; whether it passes with them was not checked.
-  `test_protocol.py` was not run.
+- Python tests, from a clean clone after the install steps above (no Google Cloud credentials, no hardcoded paths):
+  ```sh
+  HOME=$(realpath $(mktemp -d)) .venv/bin/python -m pytest duplex/tests session-host/tests --ignore=duplex/tests/test_protocol.py
+  ```
+  Result: 615 passed, 4 skipped. The fake mouth (`duplex/tests/fake_tts.sh`) runs with the interpreter that runs pytest
+  (`DUPLEX_FAKE_PY`, set by `tests/replay.py`); the integration test
+  `test_connect_then_twenty_sentences_reach_the_fake_host_verbatim` starts the service with `DUPLEX_NO_CLOUD=1`
+  (no Gemini client is created) and checks only what the switchboard sends straight through.
+  Use a real-path temp `HOME` (on macOS `mktemp -d` returns a `/var/...` symlink; use `realpath`) or the real one:
+  three `test_workers.py` tests check that a folder is inside the home directory and fail on the symlinked path.
+  `test_protocol.py` (`run_protocol.sh`, set `DUPLEX_PY` to the interpreter) needs a running service and was not part of this run.
 - With a real Orca: a worker was opened, read and stopped; one real `claude` subscription dispatch in an already
   trusted folder answered.
 - Not run: a microphone conversation, Gemini, the real voice models, a deployed gateway.
@@ -209,9 +215,7 @@ MIT, see [LICENSE](LICENSE).
 
 ### 測試
 
-`CoreChecks` 532 項、gateway 47 項通過；pytest（乾淨 `HOME`，不含 `test_protocol.py`）612 過、1 敗、4 略過。
-失敗的是 `test_connect_then_twenty_sentences_reach_the_fake_host_verbatim`：測試環境沒有 Google Cloud 憑證，服務
-30 秒內沒有就緒；有憑證時能否通過未驗證。用真的 Orca 開、讀、停過一個工人；真的訂閱版 `claude` 在已信任的資料夾派工一次，有回覆。沒有跑過：麥克風對話、Gemini、真的語音模型、部署的 gateway。
+`CoreChecks` 532 項、gateway 47 項通過；pytest（乾淨 clone＋上面的安裝步驟、不需 Google 憑證）615 過、4 略過（不含 `test_protocol.py`）。整合測試用 `DUPLEX_NO_CLOUD=1` 起服務，不建 Gemini 連線；`HOME` 請用真實路徑（macOS 的 `mktemp -d` 是符號連結，要 `realpath`），否則 `test_workers.py` 有 3 項會誤敗。用真的 Orca 開、讀、停過一個工人；真的訂閱版 `claude` 在已信任的資料夾派工一次，有回覆。沒有跑過：麥克風對話、Gemini、真的語音模型、部署的 gateway。
 
 ### Roadmap：更多語言
 

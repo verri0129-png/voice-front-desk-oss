@@ -3,7 +3,7 @@
 # over the connection of whoever is using the real service on 7870. Needs ~6 GB extra for a second TTS model.
 # usage: tests/run_protocol.sh [pytest args, e.g. -k history]   (from voice-front-desk/duplex)
 set -u
-PY=~/.local/state/voice-front-desk/duplex-venv/bin/python
+PY=${DUPLEX_PY:-~/.local/state/voice-front-desk/duplex-venv/bin/python}   # the duplex venv (README: Setup)
 PORT=${DUPLEX_TEST_PORT:-7879}   # another port if 7879 is busy: DUPLEX_TEST_PORT=7881 tests/run_protocol.sh
 LOGF=${TMPDIR:-/tmp}/duplex-test-$$.log
 HIST=$(mktemp -d ${TMPDIR:-/tmp}/duplex-history-XXXXXX)

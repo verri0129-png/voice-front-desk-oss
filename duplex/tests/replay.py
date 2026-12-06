@@ -236,6 +236,9 @@ class Server:
                     "DUPLEX_LOG": str(self.log), "DUPLEX_HISTORY": str(wk / "hist"), "DUPLEX_KEY_FILE": str(key),
                     "DUPLEX_VOICE_PY": str(HERE / "fake_tts.sh"), "DUPLEX_SESSION_HOST_URL": self.host.url}
         self.env.pop("DUPLEX_TEXT_BACKEND", None)
+        self.env["DUPLEX_FAKE_PY"] = sys.executable  # fake_tts.sh runs the stand-in mouth with the test's own Python
+        if brain == "none":  # no brain, no Google credentials: only what the switchboard sends straight through
+            self.env["DUPLEX_NO_CLOUD"] = "1"
         if brain == "local":
             self.env.update(DUPLEX_TEXT_BACKEND="local", DUPLEX_LOCAL_LLM_URL="http://127.0.0.1:7891")
 

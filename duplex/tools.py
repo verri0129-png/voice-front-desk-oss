@@ -275,7 +275,7 @@ async def _open_worker(args: dict, act) -> dict:
         return r
     task = str(args.get("task") or "").strip()  # the request she read back (confirm_gate)
     r = await S.workers.dispatch(task, args.get("name"), args.get("folder"), args.get("model"),
-                                 args.get("effort"), "task", args.get("worker"), args.get("resume"))
+                                 args.get("effort"), args.get("worker"), args.get("resume"))
     if r.get("ok") and act is not None:
         S.worker_owner[r["id"]] = act.lineage
     await S.send({"type": "notice", "text": (

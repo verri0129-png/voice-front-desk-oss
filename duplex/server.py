@@ -215,6 +215,8 @@ _LABEL_TIMEOUT_S = connect_label.default_timeout_s()
 
 async def _switchboard_label(text: str, name: str):
     """接通中每句先問本機大腦四選一；不是本機大腦模式就直接回 None＝送。"""
+    if switchboard_mod.spoken_hangup(text):  # 整句就是「掛斷」：兩種大腦模式都直接掛斷
+        return switchboard_mod.LabelResult(label="hangup", ms=0.0, raw="rule", reason=None)
     if textpipe.LOCAL_OFF or os.environ.get("DUPLEX_TEXT_BACKEND") != "local":
         return None
     label, ms, raw, reason = await connect_label.ask_local(
@@ -730,8 +732,10 @@ async def run_live(act: Activation, ws) -> None:
     """Keep this activation connected to Gemini: connect, serve until GoAway / close, reconnect with the handle.
     Gives up (plain-language `error` to the App, then closes the App connection) only when it can't recover."""
     try:
-        client = genai.Client(vertexai=True, project=json.loads(ADC.read_text())["quota_project_id"],
-                              location=TEXT_LOCATION if act.pipeline == "text" else LOCATION)
+        # DUPLEX_NO_CLOUD=1 is for the offline tests only: no Google client, so nothing that needs the brain can run
+        client = None if os.environ.get("DUPLEX_NO_CLOUD") == "1" else genai.Client(
+            vertexai=True, project=json.loads(ADC.read_text())["quota_project_id"],
+            location=TEXT_LOCATION if act.pipeline == "text" else LOCATION)
     except Exception as e:  # noqa: BLE001
         log("session_error", error=repr(e)[:300])
         await send({"type": "error", "text": plain_error(e)[0]})
